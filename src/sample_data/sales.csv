@@ -1,0 +1,4 @@
+txn_id,customer_id,product,amount,date
+T01,1,Widget,600.00,2024-01-15
+T02,2,Gadget,500.00,2024-02-10
+T03,3,Widget,360.00,2024-03-05

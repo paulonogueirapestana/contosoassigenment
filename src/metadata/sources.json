@@ -1,0 +1,40 @@
+{
+  "sources": [
+    {
+      "source_id": "src_001",
+      "source_name": "Customers (CRM)",
+      "source_type": "csv",
+      "connection": {"path": "sample_data/customers.csv", "delimiter": ","},
+      "target_table": "customers",
+      "active": true,
+      "description": "Customer master data exported from legacy CRM system"
+    },
+    {
+      "source_id": "src_002",
+      "source_name": "Sales (ERP)",
+      "source_type": "csv",
+      "connection": {"path": "sample_data/sales.csv", "delimiter": ","},
+      "target_table": "sales",
+      "active": true,
+      "description": "Sales transactions from the ERP system"
+    },
+    {
+      "source_id": "src_003",
+      "source_name": "Products (JSON API)",
+      "source_type": "json",
+      "connection": {"path": "sample_data/products.json"},
+      "target_table": "products",
+      "active": true,
+      "description": "Product catalog from e-commerce JSON API"
+    },
+    {
+      "source_id": "src_004",
+      "source_name": "Revenue OLAP Cube (SSAS)",
+      "source_type": "olap_cube",
+      "connection": {"path": "sample_data/olap_cube_revenue.csv", "cube_name": "RevenueCube", "measures": ["revenue","units"], "dimensions": ["year","quarter","region","category"]},
+      "target_table": "revenue_cube",
+      "active": true,
+      "description": "Flattened extract from SSAS Analysis Services OLAP cube (simulated)"
+    }
+  ]
+}

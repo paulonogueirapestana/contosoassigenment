@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Contoso PoC - Metadata-Driven Ingestion</title>
+    <style>
+        body { font-family: Arial, sans-serif; font-size: 14px; margin: 20px; }
+        h1 { font-size: 20px; }
+        h2 { font-size: 15px; margin-top: 18px; }
+        h3 { font-size: 14px; margin-top: 12px; }
+        .help { color: #555; font-size: 12px; margin-bottom: 8px; }
+        table { border-collapse: collapse; }
+        th, td { border: 1px solid #999; padding: 4px 8px; text-align: left; font-size: 13px; }
+        th { background: #eee; }
+        hr { border: none; border-top: 1px solid #ccc; margin: 14px 0; }
+        button { cursor: pointer; }
+        .layout { display: flex; gap: 20px; }
+        .left { flex: 1; min-width: 0; }
+        .right { width: 440px; flex-shrink: 0; }
+        .preview-panel { border: 1px solid #999; padding: 10px; background: #fafafa; min-height: 200px; position: sticky; top: 20px; }
+        .preview-panel h3 { font-size: 14px; margin: 0 0 8px 0; }
+        .preview-panel table { width: 100%; font-size: 12px; }
+        .preview-panel pre { background: #f0f0f0; padding: 8px; font-size: 11px; overflow-x: auto; max-height: 500px; overflow-y: auto; white-space: pre-wrap; }
+        .flow { text-align: center; color: #888; font-size: 18px; margin: 6px 0; }
+        .step { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 13px; margin-right: 4px; font-weight: bold; }
+        .step-pending { background: #ddd; color: #666; }
+        .step-ok { background: #28a745; color: #fff; }
+        .step-error { background: #dc3545; color: #fff; }
+        .instructions { background: #f9f9f0; border: 1px solid #ddd; padding: 10px 14px; margin: 10px 0; font-size: 13px; }
+        .instructions ol { margin: 6px 0; padding-left: 20px; }
+        .instructions li { margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+
+<h1>Contoso PoC - Metadata-Driven Ingestion Framework</h1>
+
+<h3>What is this?</h3>
+<p class="help" style="font-size:13px;">
+    Contoso has data spread across many legacy systems (CSV files, JSON APIs, OLAP cubes).
+    Today, each new data source requires custom extraction code. This does not scale.
+</p>
+<p class="help" style="font-size:13px;">
+    This PoC demonstrates a <b>metadata-driven</b> approach: a single, reusable ingestion engine
+    that reads source definitions from a central registry and automatically extracts and loads data into two zones:
+</p>
+<p class="help" style="font-size:13px;">
+    <b>Source System</b> &rarr; <b>Databricks/ADF</b> &rarr; <b>Raw Zone (ADLS Gen2)</b> &rarr; <b>Databricks/ADF</b> &rarr; <b>Data Hub (Delta Lake)</b>
+</p>
+
+<div class="instructions">
+    <b>How to use this demo:</b>
+    <ol>
+        <li><b>Step 1</b> - Click <b>"Step 1: Run 01_source_system.py"</b> to validate the registered sources.</li>
+        <li><b>Step 2</b> - Click <b>"Step 2: Run 02_extract_to_raw.py"</b> to extract sources into the Raw Zone.</li>
+        <li><b>Step 3</b> - Click <b>"Step 3: Run 03_raw_to_datahub.py"</b> to transform Raw data into Delta Lake.</li>
+        <li>Or click <b>"Run Full Pipeline"</b> to run all 3 steps together.</li>
+        <li>Use the <b>Preview panel</b> on the right to inspect source files, Delta tables, or PySpark code.</li>
+    </ol>
+</div>
+
+<form method="post" action="/run_all" style="display:inline;">
+    <button type="submit"><b>Run Full Pipeline (Steps 1+2+3)</b></button>
+</form>
+<form method="post" action="/reset" style="display:inline; margin-left:8px;">
+    <button type="submit" onclick="return confirm('Clear all data and log?')">Reset</button>
+</form>
+
+<hr>
+
+<div class="layout">
+<div class="left">
+
+    <!-- STEP 1 -->
+    <h2>
+        <span class="step step-{{ step_states.step1 }}">1</span>
+        Source System (Metadata Registry)
+    </h2>
+    <p class="help">The metadata registry defines all data sources. Each entry tells the engine: what type, where to find it, and where to load it.</p>
+
+    <form method="post" action="/run/01_source_system.py" style="display:inline">
+        <button type="submit">Step 1: Run 01_source_system.py</button>
+    </form>
+    <a href="#" onclick="previewCode('01_source_system.py'); return false;" style="font-size:11px; margin-left:8px;">[view code]</a>
+
+    <table style="margin-top:8px;">
+        <tr>
+            <th>ID</th>
+            <th>Source</th>
+            <th>Type</th>
+            <th>File</th>
+        </tr>
+        {% for s in sources %}
+        <tr>
+            <td>{{ s.source_id }}</td>
+            <td>{{ s.source_name }}<br><span style="font-size:11px;color:#888;">{{ s.description }}</span></td>
+            <td>{{ s.source_type }}</td>
+            <td>
+                <a href="/download/{{ s.source_id }}">download</a>
+                | <a href="#" onclick="previewSource('{{ s.source_id }}','{{ s.source_name }}'); return false;">preview</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <details style="margin-top:8px;">
+        <summary style="cursor:pointer; font-size:13px;">+ Add new source (metadata-driven)</summary>
+        <form method="post" action="/add_source" style="margin-top:6px;">
+            <table style="border:none;">
+                <tr><td style="border:none">Name:</td><td style="border:none"><input type="text" name="name" required placeholder="e.g. Inventory"></td></tr>
+                <tr><td style="border:none">Type:</td><td style="border:none"><select name="type"><option value="csv">csv</option><option value="json">json</option><option value="olap_cube">olap_cube</option></select></td></tr>
+                <tr><td style="border:none">File path:</td><td style="border:none"><input type="text" name="path" required placeholder="e.g. sample_data/file.csv"></td></tr>
+                <tr><td style="border:none">Target table:</td><td style="border:none"><input type="text" name="table" required placeholder="e.g. inventory"></td></tr>
+                <tr><td style="border:none">Description:</td><td style="border:none"><input type="text" name="desc" placeholder="optional"></td></tr>
+                <tr><td style="border:none"></td><td style="border:none"><button type="submit">Add Source</button></td></tr>
+            </table>
+        </form>
+    </details>
+
+    <div class="flow">&darr;</div>
+
+    <!-- STEP 2 -->
+    <h2>
+        <span class="step step-{{ step_states.step2 }}">2</span>
+        Extract to Raw Zone (ADLS Gen2)
+    </h2>
+    <p class="help">Extracts data from each source and saves it as-is to the Raw Zone. CSV stays CSV, JSON stays JSON. No transformations.</p>
+
+    <form method="post" action="/run/02_extract_to_raw.py" style="display:inline">
+        <button type="submit">Step 2: Run 02_extract_to_raw.py</button>
+    </form>
+    <a href="#" onclick="previewCode('02_extract_to_raw.py'); return false;" style="font-size:11px; margin-left:8px;">[view code]</a>
+
+    {% if raw_files %}
+    <table style="margin-top:8px;">
+        <tr><th>Table</th><th>File</th><th>Format</th></tr>
+        {% for r in raw_files %}
+        <tr><td>{{ r.table }}</td><td>{{ r.file }}</td><td>{{ r.format }}</td></tr>
+        {% endfor %}
+    </table>
+    {% else %}
+    <p class="help" style="margin-top:8px;"><i>Raw Zone is empty. Run this step first.</i></p>
+    {% endif %}
+
+    <div class="flow">&darr;</div>
+
+    <!-- STEP 3 -->
+    <h2>
+        <span class="step step-{{ step_states.step3 }}">3</span>
+        Transform to Data Hub (Delta Lake)
+    </h2>
+    <p class="help">Reads from the Raw Zone and writes in Delta Lake format. Delta provides versioning, ACID transactions, and schema enforcement.</p>
+
+    <form method="post" action="/run/03_raw_to_datahub.py" style="display:inline">
+        <button type="submit">Step 3: Run 03_raw_to_datahub.py</button>
+    </form>
+    <a href="#" onclick="previewCode('03_raw_to_datahub.py'); return false;" style="font-size:11px; margin-left:8px;">[view code]</a>
+
+    {% if tables %}
+    <table style="margin-top:8px;">
+        <tr><th>Delta Table</th><th>Actions</th></tr>
+        {% for t in tables %}
+        <tr>
+            <td>{{ t.name }}</td>
+            <td>
+                <a href="#" onclick="previewDelta('{{ t.name }}'); return false;">preview</a>
+                | <a href="/download_delta/{{ t.name }}">download csv</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% else %}
+    <p class="help" style="margin-top:8px;"><i>Data Hub is empty. Run Step 2 first, then this step.</i></p>
+    {% endif %}
+
+    <hr>
+
+    <!-- LOG -->
+    <h2>Log</h2>
+    {% if logs %}
+    <table>
+        <tr><th>Time</th><th>Step</th><th>Details</th></tr>
+        {% for e in logs %}
+        <tr>
+            <td>{{ e.ts }}</td>
+            <td>{{ e.step }}</td>
+            <td style="font-size:12px;">{{ e.msg }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% else %}
+    <p class="help"><i>No activity yet.</i></p>
+    {% endif %}
+
+</div>
+
+<!-- RIGHT: Preview Panel -->
+<div class="right">
+    <div class="preview-panel">
+        <h3 id="previewTitle">Preview</h3>
+        <p id="previewEmpty" style="color:#888; font-style:italic;">Click "preview" or "[view code]" to see content here.</p>
+        <div id="previewContent"></div>
+    </div>
+</div>
+
+</div>
+
+<script>
+var sourceMeta = {{ sources | tojson }};
+
+function previewSource(sourceId, sourceName) {
+    var src = sourceMeta.find(function(s) { return s.source_id === sourceId; });
+    if (!src) return;
+    document.getElementById('previewTitle').textContent = 'Source: ' + sourceName;
+    document.getElementById('previewEmpty').style.display = 'none';
+    document.getElementById('previewContent').innerHTML = '<i>Loading...</i>';
+    fetch('/download/' + sourceId)
+        .then(function(r) { return r.text(); })
+        .then(function(text) {
+            var html = '';
+            if (src.source_type === 'json') {
+                var data = JSON.parse(text);
+                if (data.length > 0) {
+                    var cols = Object.keys(data[0]);
+                    html = '<table><tr>'; cols.forEach(function(c){html+='<th>'+c+'</th>';}); html+='</tr>';
+                    data.forEach(function(row){ html+='<tr>'; cols.forEach(function(c){html+='<td>'+(row[c]!==null?row[c]:'')+'</td>';}); html+='</tr>'; });
+                    html += '</table>';
+                }
+            } else {
+                var lines = text.trim().split('\n');
+                html = '<table>';
+                lines.forEach(function(line,i){ var cells=line.split(','); var tag=i===0?'th':'td'; html+='<tr>'; cells.forEach(function(c){html+='<'+tag+'>'+c.trim()+'</'+tag+'>';}); html+='</tr>'; });
+                html += '</table>';
+            }
+            html += '<p style="font-size:11px;color:#888;margin-top:6px;">File: '+src.connection.path+'</p>';
+            document.getElementById('previewContent').innerHTML = html;
+        });
+}
+
+function previewDelta(tableName) {
+    document.getElementById('previewTitle').textContent = 'Delta: ' + tableName;
+    document.getElementById('previewEmpty').style.display = 'none';
+    document.getElementById('previewContent').innerHTML = '<i>Loading...</i>';
+    fetch('/preview/' + tableName)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var html = '<p style="font-size:12px;color:#555;">Rows: '+data.rows.length+'</p>';
+            html += '<table><tr>'; data.columns.forEach(function(c){html+='<th>'+c+'</th>';}); html+='</tr>';
+            data.rows.forEach(function(row){ html+='<tr>'; data.columns.forEach(function(c){html+='<td>'+(row[c]!==null?row[c]:'')+'</td>';}); html+='</tr>'; });
+            html += '</table>';
+            document.getElementById('previewContent').innerHTML = html;
+        });
+}
+
+function previewCode(notebookName) {
+    document.getElementById('previewTitle').textContent = 'Code: ' + notebookName;
+    document.getElementById('previewEmpty').style.display = 'none';
+    document.getElementById('previewContent').innerHTML = '<i>Loading...</i>';
+    fetch('/code/' + notebookName)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var html = '<p style="font-size:11px;color:#888;">File: '+data.path+'</p>';
+            html += '<pre>' + data.code.replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</pre>';
+            document.getElementById('previewContent').innerHTML = html;
+        });
+}
+</script>
+
+</body>
+</html>

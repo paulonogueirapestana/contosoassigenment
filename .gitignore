@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.deps_installed
+src/data_lake/raw/*
+src/data_lake/datahub/*
+!src/data_lake/raw/.gitkeep
+!src/data_lake/datahub/.gitkeep
+*.log
+.ivy2/
+derby.log
+metastore_db/
+spark-warehouse/

@@ -1,0 +1,5 @@
+[
+  {"product_id": "P01", "name": "Widget", "category": "Hardware", "price": 120},
+  {"product_id": "P02", "name": "Gadget", "category": "Hardware", "price": 250},
+  {"product_id": "P03", "name": "Cable", "category": "Accessories", "price": 45}
+]
